@@ -1,4 +1,4 @@
-{ config, pkgs, lib, hermes-agent, ... }:
+{ config, pkgs, lib, hermes-agent, latestTailscale, ... }:
 {
   imports = [
     ./hardware-configuration.nix
@@ -41,9 +41,11 @@
   # nmcli device wifi connect "SSID" password "PASS"  or  nmtui
 
   # Tailscale — replaces WireGuard for remote access. `sudo tailscale up`.
+  # Package from the nixpkgs-latest pin: svc: advertising + newer fixes.
+  services.tailscale.package = latestTailscale;
   services.tailscale.enable = true;
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
-  networking.firewall.allowedUDPPorts = [ 41641 111 2049 20048 ]; # tailscale + NFS
+  # tailscale0 trusted — no additional UDP ports needed for Tailscale
 
   # ── SSH — password + key (both minis have key) ─────────────────
   services.openssh = {
@@ -56,16 +58,36 @@
   };
   users.users.elias.openssh.authorizedKeys.keys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFa0mPA2Wbc4JsyzHxjgBrQubUYAq0qXa/ZCyl4TNMj3 tundra-node@github"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMED82J1oGn89rjCauf92ofMFXsB1pyuslOSKt5idwFG"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHdoGunH5QZZS8yIPO66gX2hY61DemkVeFv/HNURT4N personal-desktop@homelab"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC+EyQOB1qk+g4bT+ZWkaEuAOq/+jow9KhswyuMksJwh codeberg"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB2jE//Z6zdFEX0ZKlqvT/tSOY33RNvRmiF2I7PAgVRh github"
   ];
 
   # ── User ────────────────────────────────────────────────────────
+  # ── Family group & users ──
+  # Each family member gets a system user for Samba auth with no login shell
+  # (file access only — they cannot SSH into mini1).
+  # Create their Samba password with: sudo smbpasswd -a <username>
+  # Create their directory: sudo install -d -o <username> -g family -m 0770 /mnt/storage/family/<username>
+  users.groups.family = { };
   users.users.elias = {
     isNormalUser = true;
     description = "elias";
-    extraGroups = [ "wheel" "networkmanager" "docker" ];
+    extraGroups = [ "wheel" "networkmanager" "docker" "family" ];
     shell = pkgs.zsh;
     # set via `passwd elias` on first boot, or use sops-nix / hashedPassword
   };
+  # Example family members — uncomment and edit for each person.
+  # Replace <firstname> with their actual name. Do not commit real names.
+  # users.users.<firstname> = {
+  #   isNormalUser = true;
+  #   description = "Family member";
+  #   group = "family";
+  #   extraGroups = [ "family" ];
+  #   home = "/mnt/storage/family/<firstname>";
+  #   shell = "${pkgs.nologin}/bin/nologin";
+  # };
   programs.zsh.enable = true;
   security.sudo.wheelNeedsPassword = true;
 
@@ -93,6 +115,21 @@
       "server string" = "mini1 NAS";
       security = "user";
     };
+    # Family share — each member sees ONLY their own directory.
+    # %S expands to the authenticated username, so alice maps to
+    # /mnt/storage/family/alice/, bob to /mnt/storage/family/bob/, etc.
+    # No one can traverse into another family member's folder.
+    settings."family" = {
+      path = "/mnt/storage/family/%S";
+      browseable = "no";
+      "read only" = "no";
+      "guest ok" = "no";
+      "valid users" = "@family";
+      "force group" = "family";
+      "create mask" = "0660";
+      "directory mask" = "0770";
+    };
+    # elias's personal storage — full access to everything
     settings.storage = {
       path = "/mnt/storage";
       browseable = "yes";
@@ -235,21 +272,18 @@
   };
 
   # ── Firewall ────────────────────────────────────────────────────
+  # tailscale0 is trusted — all services + SMB reachable via Tailscale without opening LAN ports.
+  # LAN-facing ports kept: SSH + NFS (mini2 mounts storage) + SMB (family file shares on local Wi-Fi).
   networking.firewall.enable = true;
   networking.firewall.allowedTCPPorts = [
     22   # ssh
-    80 443 # caddy
-    3000 # adguard setup
-    9090 # cockpit
-    8010 # paperless
-    3001 # uptime kuma
-    8123 # home assistant docker (host mode)
-    8081 # metube
-    111  # rpcbind (NFS)
+    111  # rpcbind (NFS for mini2)
     2049 # nfs
     20048 # mountd (NFS)
+    445  # SMB (Samba family shares)
+    139  # SMB (NetBIOS session)
   ];
-
+  networking.firewall.allowedUDPPorts = [ 111 2049 20048 137 138 ]; # NFS + NetBIOS name service
   # ── Nix ─────────────────────────────────────────────────────────
   # nixpkgs.config.allowUnfree moved to flake.nix linuxPkgs (import nixpkgs { config.allowUnfree = true; })
   # nixpkgs.config.allowUnfree = true;
@@ -283,6 +317,11 @@
     "d /mnt/storage/paperless/export 0755 elias users -"
     "d /mnt/storage/paperless/pgdata 0755 elias users -"
     "d /mnt/storage/paperless/pgdata-redis 0755 elias users -"
+    # Family share directories — one per family member, owned by them
+    # Replace <firstname> for each additional family member:
+    "d /mnt/storage/family 0775 root family -"
+    "d /mnt/storage/family/elias 0770 elias family -"
+    # "d /mnt/storage/family/<firstname> 0770 <firstname> family -"
   ];
   systemd.services.homelab-backup = {
     description = "homelab config backup to /mnt/storage/backups";
@@ -305,8 +344,45 @@
     volumes = [ "/mnt/storage/uptime-kuma:/app/data" ];
     extraOptions = [ "--pull=always" ];
   };
+
+  # ── Vaultwarden — Bitwarden-compatible password manager for family ──
+  # Create admin account via web UI, then set SIGNUPS_ALLOWED=false and invite users.
+  virtualisation.oci-containers.containers.vaultwarden = {
+    image = "vaultwarden/server:latest";
+    ports = [ "80:80" ];
+    volumes = [ "/mnt/storage/appdata/vaultwarden:/data" ];
+    environment = {
+      SIGNUPS_ALLOWED = "false";
+      INVITATIONS_ALLOWED = "true";
+    };
+    extraOptions = [ "--pull=always" ];
+  };
+
+  # ── FileBrowser — web file manager + share links for /mnt/storage ──
+  virtualisation.oci-containers.containers.filebrowser = {
+    image = "filebrowser/filebrowser:latest";
+    ports = [ "8080:80" ];
+    volumes = [
+      "/mnt/storage:/srv"
+      "/mnt/storage/appdata/filebrowser:/database"
+    ];
+    extraOptions = [ "--pull=always" ];
+  };
+
+  # ── Radicale — CalDAV/CardDAV for shared family calendar + contacts ──
+  virtualisation.oci-containers.containers.radicale = {
+    image = "tomsquest/docker-radicale:latest"; # radicale/radicale does not exist on Docker Hub
+    ports = [ "5232:5232" ];
+    volumes = [ "/mnt/storage/appdata/radicale:/data" ];
+    extraOptions = [ "--pull=always" ];
+  };
+
   # Tailscale serve svc:status -> Uptime Kuma 3001 (see modules/nixos/tailscale-serve.nix)
   services.tailscaleServe.services.status = { port = 3001; description = "Uptime Kuma"; };
+  services.tailscaleServe.services.ha = { port = 8123; description = "Home Assistant (svc:ha — defined in admin console)"; };
+  services.tailscaleServe.services.vaultwarden = { port = 80; description = "Vaultwarden"; };
+  services.tailscaleServe.services.files = { port = 8080; description = "FileBrowser"; };
+  services.tailscaleServe.services.radicale = { port = 5232; description = "Radicale CalDAV/CardDAV"; };
 
 
   # ── Paperless-NGX — document archive (mini1, english ocr) ───────
@@ -318,11 +394,18 @@
   systemd.services.docker-network-paperless = {
     description = "Create docker network paperless";
     after = [ "docker.service" ];
+    requires = [ "docker.service" ];
     wantedBy = [ "multi-user.target" ];
+    # During a switch docker.service is restarted: the network create then runs
+    # too early and fails ("network paperless not found" when the paperless
+    # containers start). Retry until docker is actually up.
+    restartTriggers = [ "docker.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${pkgs.bash}/bin/bash -c '${pkgs.docker}/bin/docker network create paperless || true'";
+      Restart = "on-failure";
+      RestartSec = 5;
+      ExecStart = "${pkgs.bash}/bin/bash -c 'for i in 1 2 3 4 5 6 7 8 9 10; do ${pkgs.docker}/bin/docker network create paperless && exit 0; sleep 3; done; exit 1'";
       ExecStop = "${pkgs.bash}/bin/bash -c '${pkgs.docker}/bin/docker network rm paperless || true'";
     };
   };

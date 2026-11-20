@@ -5,6 +5,17 @@ http:
   server_host:
     - 0.0.0.0
     - "::"
+  # Required for Tailscale Serve (X-Forwarded-For). Home Assistant 2026.8+
+  # migrates this YAML into .storage/http on first start and then ignores
+  # YAML — if the settings are missing here on a fresh deploy, every proxied
+  # request returns "400: Bad Request".
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - ::1
+    - 100.64.0.0/10
+    - 172.16.0.0/12
+    - 100.120.0.0/16
   use_x_forwarded_for: true
   trusted_proxies:
     - 100.64.0.0/10

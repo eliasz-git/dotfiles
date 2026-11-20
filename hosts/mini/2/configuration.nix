@@ -36,7 +36,7 @@
 
   services.tailscale.enable = true;
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
-  networking.firewall.allowedUDPPorts = [ 41641 ];
+  # tailscale0 trusted — no additional UDP ports needed for Tailscale
 
   services.openssh = {
     enable = true;
@@ -49,6 +49,10 @@
 
   users.users.elias.openssh.authorizedKeys.keys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFa0mPA2Wbc4JsyzHxjgBrQubUYAq0qXa/ZCyl4TNMj3 tundra-node@github"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMED82J1oGn89rjCauf92ofMFXsB1pyuslOSKt5idwFG"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHdoGunH5QZZS8yIPO66gX2hY61DemkVeFv/HNURT4N personal-desktop@homelab"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC+EyQOB1qk+g4bT+ZWkaEuAOq/+jow9KhswyuMksJwh codeberg"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB2jE//Z6zdFEX0ZKlqvT/tSOY33RNvRmiF2I7PAgVRh github"
   ];
 
   users.users.elias = {
@@ -115,8 +119,8 @@
   # Option B (Docker compose, matches your old Ubuntu stack):
   # Put your compose at /etc/stacks/media/compose.yaml and enable:
   # virtualisation.oci-containers.containers handled by compose, not Nix.
-  # Example compose will include: gluetun (Mullvad) -> transmission, prowlarr,
-  # sonarr, radarr, jellyseerr, navidrome, immich. Keep it in git under
+  # Example compose will include: prowlarr, sonarr, radarr, jellyseerr,
+  # navidrome, immich. Downloads go via TorBox + rdt-client. Keep it in git under
     # hosts/mini/2/stacks/ and symlink or `docker compose up -d`.
   # systemd.services.media-stack = {
   #   description = "media docker compose";
@@ -168,22 +172,11 @@
   };
 
   networking.firewall.enable = true;
+  # tailscale0 is trusted — all services reachable via Tailscale without opening LAN ports.
   networking.firewall.allowedTCPPorts = [
     22    # ssh
-    80 443
-    3000 # homepage
-    8096 8920 # jellyfin
-    2283 # immich
-    4533 # navidrome
-    8080 # ARM (Automatic Ripping Machine)
-    9090 # cockpit
-    6767 # bazarr
-    8181 # tautulli
-    6500 # rdt-client (TorBox qBittorrent bridge for *arr)
-    6246 # maintainerr
-    9696 8989 7878 5055 9091 # prowlarr/sonarr/radarr/seerr/transmission
   ];
-
+  networking.firewall.allowedUDPPorts = [ ];
   # ── Ensures /downloads/lidarr etc exist for rdt-client -> Lidarr Remote Path Mappings
   # Lidarr health check is "download client places downloads in /downloads/lidarr but this directory
   # does not appear to exist inside the container" when host dir is missing. tmpfiles creates it

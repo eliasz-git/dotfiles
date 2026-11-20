@@ -56,9 +56,6 @@
     shellAliases = {
       ls  = lib.mkForce "eza --icons --group-directories-first";
       ll  = lib.mkForce "eza -la --icons --group-directories-first --git";
-      wifi = "bash ~/wifi-setup.sh";
-      usb  = "bash ~/usb-mount.sh";
-
       dps = "docker ps";
       dcu = "docker compose up -d";
       dcd = "docker compose down";
@@ -72,23 +69,6 @@
       source ${pkgs.fzf}/share/fzf/key-bindings.zsh 2>/dev/null || true
       source ${pkgs.fzf}/share/fzf/completion.zsh   2>/dev/null || true
     '';
-  };
-
-  # Keep the wifi and usb helper scripts available as user files (simple stubs)
-  home.file."wifi-setup.sh" = {
-    text = ''
-      #!/bin/sh
-      echo "Run the wifi-setup.sh from the repo: ~/.config/dotfiles/hosts/alpine/wifi-setup.sh"
-    '';
-    executable = true;
-  };
-
-  home.file."usb-mount.sh" = {
-    text = ''
-      #!/bin/sh
-      echo "Run the usb-mount.sh from the repo: ~/.config/dotfiles/hosts/alpine/usb-mount.sh"
-    '';
-    executable = true;
   };
 
   programs.git = {

@@ -142,7 +142,7 @@ let
     "SUPER+SHIFT,F12,tag_special_tag,"
 
     # ── Media Keys ──────────────────────────────────────────────────
-    "NONE,XF86AudioRaiseVolume,spawn_shell,wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"
+    "NONE,XF86AudioRaiseVolume,spawn_shell,wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"
     "NONE,XF86AudioLowerVolume,spawn_shell,wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
     "NONE,XF86AudioMute,spawn_shell,wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
     "NONE,XF86AudioMicMute,spawn_shell,wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"

@@ -1,6 +1,6 @@
 # Secrets — sops-nix (optional) + .env
 
-You don't need sops-nix to get going — `.env` files for gluetun/mullvad are fine and already gitignored. This doc is for when you want secrets in the Nix store to be encrypted and versioned.
+You don't need sops-nix to get going — `.env` files are fine and already gitignored. This doc is for when you want secrets in the Nix store to be encrypted and versioned.
 
 ## Option A — simple (.env, today)
 
@@ -39,8 +39,6 @@ nix shell nixpkgs#sops nixpkgs#age -c sops hosts/mini/secrets.yaml
 Example `secrets.yaml` (before encryption):
 
 ```yaml
-mullvad_private_key: YOUR_MULLVAD_WIREGUARD_PRIVATE_KEY
-mullvad_addresses: 10.x.y.z/32
 tailscale_auth_key: tskey-auth-...  # optional, for `tailscale up --auth-key`
 ```
 
@@ -50,9 +48,9 @@ tailscale_auth_key: tskey-auth-...  # optional, for `tailscale up --auth-key`
 imports = [ inputs.sops-nix.nixosModules.sops ];
 sops.defaultSopsFile = ../secrets.yaml;
 sops.age.keyFile = "/home/elias/.config/sops/age/keys.txt"; # or /etc/sops/age/keys.txt on minis
-sops.secrets.mullvad_private_key.owner = "elias";
+# e.g. sops.secrets.immich_db_password.owner = "elias";
 # then in systemd service:
-# EnvironmentFile = config.sops.secrets.mullvad_private_key.path
+# EnvironmentFile = config.sops.secrets.immich_db_password.path
 ```
 
 5. On each mini, copy the same age private key to `/home/elias/.config/sops/age/keys.txt` (chmod 600) or provision via manual `scp`.

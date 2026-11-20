@@ -38,9 +38,16 @@
     # modules/shared/secrets.nix, which is pure Nix, so one code path covers
     # nix-darwin, NixOS, and standalone home-manager hosts.
     agenix.url = "github:ryantm/agenix";
+
+    # Second, independently-pinned nixpkgs for packages that need to be newer
+    # than the main lock (currently just tailscale). Pinned to master so we get
+    # the newest packaged tailscale (1.104.6; upstream 1.104.7 is not in
+    # nixpkgs yet). Kept separate so the main system closure stays on the
+    # known-good lock revision.
+    nixpkgs-latest.url = "github:NixOS/nixpkgs/master";
   };
 
-  outputs = { self, nixpkgs, darwin, home-manager, hermes-agent, zen-browser, niri, mango, mangobar, agenix, ... }:
+  outputs = { self, nixpkgs, nixpkgs-latest, darwin, home-manager, hermes-agent, zen-browser, niri, mango, mangobar, agenix, ... }:
   let
     darwinSystem   = "aarch64-darwin";
     linuxSystem    = "x86_64-linux";
@@ -90,12 +97,19 @@
         patchelf = prev.patchelf.overrideAttrs (_: {
           patches = [];
         });
+
+        # LiDM — lightweight TUI display manager, not packaged in nixpkgs.
+        # Built from the local pkgs/lidm derivation.
+        lidm = final.callPackage ./pkgs/lidm { };
       })
     ];
 
     darwinPkgs     = import nixpkgs { system = darwinSystem; config.allowUnfree = true; inherit overlays; };
     linuxPkgs      = import nixpkgs { system = linuxSystem;  config.allowUnfree = true; inherit overlays; };
     unstablePkgs   = linuxPkgs;
+
+    # Tailscale from the newer nixpkgs pin (binary-cache warm via mini2).
+    latestTailscale = nixpkgs-latest.legacyPackages.${linuxSystem}.tailscale;
   in {
 
     # ── macOS M2 ──────────────────────────────────────────────────
@@ -146,7 +160,7 @@
     nixosConfigurations.mini1 = nixpkgs.lib.nixosSystem {
       system = linuxSystem;
       pkgs   = unstablePkgs;
-      specialArgs = { inherit hermes-agent; };
+      specialArgs = { inherit hermes-agent; inherit latestTailscale; };
       modules = [
         ./hosts/mini/1/configuration.nix
         home-manager.nixosModules.home-manager

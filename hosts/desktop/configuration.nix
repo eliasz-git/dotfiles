@@ -15,6 +15,7 @@ in {
       ../../modules/system/themes.nix
       ../../modules/nixos/themes.nix
       ../../modules/nixos/sddm-theme.nix
+      ../../modules/nixos/lidm.nix
       ../../modules/system/nix-settings.nix
     ];
 
@@ -24,6 +25,9 @@ in {
   # though they're imported. home.nix sets the matching HM-level flag.
   tundra.enable = true;
   tundra.theme = "everforest-blue";
+  # LiDM replaces SDDM as the graphical login (TUI greeter on TTY7).
+  # LiDM has no auto-login, so every boot lands on the greeter.
+  tundra.lidm.enable = true;
 
   # ── BOOT ──────────────────────────────────────────────────────
   boot.loader.systemd-boot.enable = true;
@@ -82,12 +86,33 @@ in {
   users.users.elias = {
     isNormalUser = true;
     description = "elias";
-    extraGroups = [ "wheel" "networkmanager" "video" "render" "input" "pcscd" ];
+    # seat is required so mango/libseat can open the DRM device + VT through
+    # the seatd socket (owned root:seat). Without it lidm can't start mango.
+    extraGroups = [ "wheel" "networkmanager" "video" "render" "input" "pcscd" "seat" "audio" ];
     shell = pkgs.zsh;
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFa0mPA2Wbc4JsyzHxjgBrQubUYAq0qXa/ZCyl4TNMj3 tundra-node@github"
     ];
   };
+
+  # ── Homelab backup target ──
+  # mini1 backs up to this desktop over SFTP. Restricted user, no login shell.
+  # Add mini1's root SSH public key to /home/homelab-backup/.ssh/authorized_keys
+  # manually (or via sops-nix) so mini1 can back up without a password.
+  users.users.homelab-backup = {
+    isNormalUser = true;
+    description = "Homelab backup target";
+    shell = "${pkgs.nologin}/bin/nologin";
+    home = "/srv/backups";
+    extraGroups = [ ];
+    openssh.authorizedKeys.keys = [ ];
+  };
+
+  # Restic repository directory — create on root filesystem.
+  # Add a dedicated backup disk later if you want; for now it lives on /.
+  systemd.tmpfiles.rules = [
+    "d /srv/backups/homelab-restic 0700 homelab-backup users -"
+  ];
   programs.zsh.enable = true;
 
   # Puts ~/.local/bin on PATH through /etc/profile, which the SDDM session
@@ -118,22 +143,13 @@ in {
   programs.mango.enable = true;
   services.flatpak.enable = true;
 
-  # Graphical SDDM login: a dark, image-capable surface fits the Omarchy/Tundra
-  # visual language much better than a terminal greeter with ANSI colors.
-  services.displayManager.sddm = {
-    enable = true;
-    wayland.enable = true;
-    autoNumlock = true;
-  };
+  # Graphical login: LiDM (TUI greeter on TTY7) replaces SDDM.
+  services.displayManager.sddm.enable = false;
 
-  # Sunshine runs as a user service on graphical-session.target, so after a
-  # reboot it does not exist until a session is up. Without auto-login a remote
-  # wake would land on the greeter with no way in. swayidle locks at 300s and
-  # before suspend (hosts/desktop/home.nix), so the unlocked window is brief.
-  services.displayManager.autoLogin = {
-    enable = true;
-    user = "elias";
-  };
+  # LiDM has no auto-login (unlike the SDDM config it replaced). A remote
+  # Sunshine wake therefore lands on the greeter and needs a local unlock;
+  # there is no unlocked window anymore. Keep swayidle's 300s lock + before-sleep
+  # lock so the exposed window is brief.
   services.seatd.enable = true;
   services.displayManager.defaultSession = "mango";
 
@@ -187,7 +203,28 @@ in {
     alsa.enable = true;
     alsa.support32Bit = true; # 32-bit games / Wine
     pulse.enable = true;
+    # Enumerate ALSA hardware cards via udev so WirePlumber exposes real sinks/sources
+    extraConfig.pipewire."10-alsa-udev" = {
+      context.objects = [
+        {
+          factory = "spa-device-factory";
+          args = {
+            "factory.name" = "api.alsa.enum.udev";
+          };
+        }
+      ];
+    };
   };
+
+  # PipeWire needs SPA_PATH and LD_LIBRARY_PATH to find libspa-alsa.so for ALSA hardware devices
+  systemd.user.services.pipewire.environment = {
+    SPA_PATH = "${pkgs.pipewire}/lib/spa-0.2";
+    LD_LIBRARY_PATH = "${pkgs.alsa-lib}/lib";
+  };
+
+  # UDisks2 daemon — lets the udiskie user daemon (home.nix) auto-detect
+  # removable media. Nothing mounts until you pick Trust / Untrusted / Cancel.
+  services.udisks2.enable = true;
 
   # ── BLUETOOTH ─────────────────────────────────────────────────
   hardware.bluetooth = {
@@ -310,6 +347,84 @@ in {
             };
           };
         };
+        helixnotes = {
+          id = "helixnotes";
+          label = "HelixNotes";
+          path = "/home/elias/HelixNotes";
+          type = "sendreceive";
+          devices = [ ];
+          versioning = {
+            type = "staggered";
+            params = {
+              maxAge = "31536000";
+            };
+          };
+        };
+        obsidian = {
+          id = "f3zqg-qir3c";
+          label = "Obsidian";
+          path = "/home/elias/ObsidianVaults";
+          type = "sendreceive";
+          devices = [ ];
+          versioning = {
+            type = "staggered";
+            params = {
+              maxAge = "31536000";
+            };
+          };
+        };
+        joplin-sync = {
+          id = "joplin-sync";
+          label = "joplin-sync";
+          path = "/home/elias/Sync";
+          type = "sendreceive";
+          devices = [ ];
+          versioning = {
+            type = "staggered";
+            params = {
+              maxAge = "31536000";
+            };
+          };
+        };
+        music-opus = {
+          id = "nuyu2-sxy45";
+          label = "Music - OPUS";
+          path = "/home/elias/Music";
+          type = "sendreceive";
+          devices = [ ];
+          versioning = {
+            type = "staggered";
+            params = {
+              maxAge = "31536000";
+            };
+          };
+        };
+        passwords = {
+          id = "su6tx-ps9ee";
+          label = "Passwords";
+          path = "/home/elias/Passwords";
+          type = "sendreceive";
+          devices = [ ];
+          versioning = {
+            type = "staggered";
+            params = {
+              maxAge = "31536000";
+            };
+          };
+        };
+        books = {
+          id = "ysmi6-ciiff";
+          label = "Books";
+          path = "/home/elias/Books";
+          type = "sendreceive";
+          devices = [ ];
+          versioning = {
+            type = "staggered";
+            params = {
+              maxAge = "31536000";
+            };
+          };
+        };
       };
     };
   };
@@ -329,6 +444,9 @@ in {
     android-tools # Android SDK platform tools (adb/fastboot)
     bemenu # menu program for xdg-desktop-portal-wlr screen/window picker (OBS screen capture)
     ghostty-terminfo # terminfo for xterm-ghostty (Ghostty terminal)
+    samba # smbclient for accessing mini1 family shares
+    cifs-utils # mount.cifs for mounting homelab shares
+    restic # backup client; desktop is also the backup target for mini1
     # ── Graphics (ensure Mesa/RADV + Vulkan loader are present for Proton) ──
     mesa          # OpenGL + Vulkan RADV driver for AMD GPUs
     vulkan-loader # Vulkan ICD loader
