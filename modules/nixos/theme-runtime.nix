@@ -48,13 +48,15 @@ in {
       Description = "Apply the active Tundra theme to the colour fragments";
 
       # The applier script lives in the repo; edits to it should restart the
-      # service. `applier` is a path, so Nix coerces it to a store path string
-      # with proper context — `toString` strips that context and triggers the
-      # "builtins.derivation without proper context" warning. The catalogue
-      # files use `.text` (inline content), so `.source` is null; they only
-      # change on a Nix rebuild, which already restarts services.
+      # service. `applier` is a path, which is coerced to a store path string
+      # in `X-Restart-Triggers` below (that option expects `package or string`
+      # per element; a raw Nix path matches neither). The catalogue files use
+      # `.text` (inline content), so `.source` is null; they only change on a
+      # Nix rebuild, which already restarts services.
       X-Restart-Triggers = [
-        applier
+        # Coerce the applier path to a string: `X-Restart-Triggers` expects
+        # `package or string` per element; a raw Nix path matches neither.
+        "${applier}"
       ];
     };
 
