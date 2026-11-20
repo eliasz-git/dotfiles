@@ -36,24 +36,16 @@
 
   services.tailscale.enable = true;
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
-  # tailscale0 trusted — no additional UDP ports needed for Tailscale
+  networking.firewall.allowedUDPPorts = [ 41641 ];
 
   services.openssh = {
     enable = true;
     settings = {
-      PasswordAuthentication = false;
+      PasswordAuthentication = lib.mkForce true;
       PermitRootLogin = "no";
       KbdInteractiveAuthentication = false;
     };
   };
-
-  users.users.elias.openssh.authorizedKeys.keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFa0mPA2Wbc4JsyzHxjgBrQubUYAq0qXa/ZCyl4TNMj3 tundra-node@github"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMED82J1oGn89rjCauf92ofMFXsB1pyuslOSKt5idwFG"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHdoGunH5QZZS8yIPO66gX2hY61DemkVeFv/HNURT4N personal-desktop@homelab"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC+EyQOB1qk+g4bT+ZWkaEuAOq/+jow9KhswyuMksJwh codeberg"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB2jE//Z6zdFEX0ZKlqvT/tSOY33RNvRmiF2I7PAgVRh github"
-  ];
 
   users.users.elias = {
     isNormalUser = true;
@@ -116,11 +108,26 @@
     openFirewall = true;
   };
 
+  # ── Navidrome — Nix-native music server (replaces manually-created systemd unit) ──
+  # Music files live on mini1's 2TB disk, exported to mini2 via NFS at /mnt/storage.
+  services.navidrome = {
+    enable = true;
+    openFirewall = true;
+    user = "elias";
+    group = "users";
+    settings = {
+      MusicFolder = "/mnt/storage/music";
+      LogLevel = "info";
+      ScanSchedule = "1h";
+      LastFmEnabled = true;
+    };
+  };
+
   # Option B (Docker compose, matches your old Ubuntu stack):
   # Put your compose at /etc/stacks/media/compose.yaml and enable:
   # virtualisation.oci-containers.containers handled by compose, not Nix.
-  # Example compose will include: prowlarr, sonarr, radarr, jellyseerr,
-  # navidrome, immich. Downloads go via TorBox + rdt-client. Keep it in git under
+  # Example compose will include: gluetun (Mullvad) -> transmission, prowlarr,
+  # sonarr, radarr, jellyseerr, navidrome, immich. Keep it in git under
     # hosts/mini/2/stacks/ and symlink or `docker compose up -d`.
   # systemd.services.media-stack = {
   #   description = "media docker compose";
@@ -141,6 +148,239 @@
     composeFile = ./stacks/media/compose.yaml;
     requiredMounts = [ "/mnt/storage" ];
     environmentFile = "/var/lib/secrets/stacks/media.env";
+  };
+
+  # ── Homepage dashboard — NixOS-native (replaces the Docker `homepage` container) ──
+  # Config is generated from this file into /etc/homepage-dashboard at build time.
+  # Widget credentials come from /var/lib/secrets/stacks/media.env via {{HOMEPAGE_VAR_*}}
+  # substitution (see stacks/media/.env.example). Port stays 3000 so the tailscale serve
+  # entry (https://home.adal-matrix.ts.net) keeps working unchanged.
+  services.homepage-dashboard = {
+    enable = true;
+    listenPort = 3000;
+    allowedHosts = "home.adal-matrix.ts.net,mini2.adal-matrix.ts.net,localhost,127.0.0.1";
+    environmentFiles = [ "/var/lib/secrets/stacks/media.env" ];
+
+    settings = {
+      title = "Adal Matrix";
+      theme = "dark";
+      color = "slate";
+      headerStyle = "boxed";
+      statusStyle = "dot";
+      layout = {
+        Media = { style = "row"; columns = 3; };
+        Arr = { style = "row"; columns = 4; };
+        Docs = { style = "row"; columns = 1; };
+        Infra = { style = "row"; columns = 3; };
+        Tools = { style = "row"; columns = 4; };
+      };
+    };
+
+    widgets = [
+      # mini2 resources; the NixOS module grants /proc access for the cpu widget
+      { resources = { cpu = true; memory = true; disk = "/mnt/storage"; }; }
+      {
+        jellyfin = {
+          url = "http://localhost:8096";
+          key = "{{HOMEPAGE_VAR_JELLYFIN_KEY}}";
+          enableNowPlaying = true;
+        };
+      }
+      {
+        immich = {
+          url = "https://photos.adal-matrix.ts.net";
+          key = "{{HOMEPAGE_VAR_IMMICH_KEY}}";
+        };
+      }
+      {
+        sonarr = {
+          url = "https://sonarr.adal-matrix.ts.net";
+          key = "{{HOMEPAGE_VAR_SONARR_KEY}}";
+        };
+      }
+      {
+        radarr = {
+          url = "https://radarr.adal-matrix.ts.net";
+          key = "{{HOMEPAGE_VAR_RADARR_KEY}}";
+        };
+      }
+      {
+        adguard = {
+          url = "https://adguard.adal-matrix.ts.net";
+          username = "{{HOMEPAGE_VAR_ADGUARD_USER}}";
+          password = "{{HOMEPAGE_VAR_ADGUARD_PASSWORD}}";
+        };
+      }
+      {
+        uptimekuma = {
+          url = "https://status.adal-matrix.ts.net";
+          slug = "status"; # Uptime Kuma status page slug; change if renamed
+        };
+      }
+    ];
+
+    services = [
+      {
+        Media = [
+          {
+            Jellyfin = {
+              icon = "jellyfin";
+              href = "https://media.adal-matrix.ts.net";
+              description = "Media Server (VAAPI)";
+            };
+          }
+          {
+            Navidrome = {
+              icon = "navidrome";
+              href = "https://music.adal-matrix.ts.net";
+              description = "Music Server";
+            };
+          }
+          {
+            Immich = {
+              icon = "immich";
+              href = "https://photos.adal-matrix.ts.net";
+              description = "Photo Library";
+            };
+          }
+        ];
+      }
+      {
+        Arr = [
+          {
+            Sonarr = {
+              icon = "sonarr";
+              href = "https://sonarr.adal-matrix.ts.net";
+              description = "TV Shows";
+            };
+          }
+          {
+            Radarr = {
+              icon = "radarr";
+              href = "https://radarr.adal-matrix.ts.net";
+              description = "Movies";
+            };
+          }
+          {
+            Lidarr = {
+              icon = "lidarr";
+              href = "https://lidarr.adal-matrix.ts.net";
+              description = "Music Downloader";
+            };
+          }
+          {
+            Prowlarr = {
+              icon = "prowlarr";
+              href = "https://prowlarr.adal-matrix.ts.net";
+              description = "Indexer Manager";
+            };
+          }
+          {
+            Bazarr = {
+              icon = "bazarr";
+              href = "https://bazarr.adal-matrix.ts.net";
+              description = "Subtitles";
+            };
+          }
+          {
+            Seerr = {
+              icon = "jellyseerr";
+              href = "https://seerr.adal-matrix.ts.net";
+              description = "Requests (was Jellyseerr)";
+            };
+          }
+          {
+            Tautulli = {
+              icon = "tautulli";
+              href = "https://tautulli.adal-matrix.ts.net";
+              description = "Jellyfin Stats";
+            };
+          }
+          {
+            RDT-Client = {
+              icon = "download";
+              href = "https://rdt-client.adal-matrix.ts.net";
+              description = "TorBox Bridge";
+            };
+          }
+          {
+            Maintainerr = {
+              icon = "maintainerr";
+              href = "https://maintainerr.adal-matrix.ts.net";
+              description = "Auto-clean watched media";
+            };
+          }
+        ];
+      }
+      {
+        Docs = [
+          {
+            "Paperless-NGX" = {
+              icon = "paperless";
+              href = "https://paperless.adal-matrix.ts.net";
+              description = "Document Archive";
+            };
+          }
+        ];
+      }
+      {
+        Infra = [
+          {
+            "AdGuard Home" = {
+              icon = "adguard";
+              href = "https://adguard.adal-matrix.ts.net";
+              description = "DNS Filtering (mini1)";
+            };
+          }
+          {
+            "Home Assistant" = {
+              icon = "home-assistant";
+              href = "https://ha.adal-matrix.ts.net";
+              description = "Home Automation";
+            };
+          }
+          {
+            "Cockpit mini1" = {
+              icon = "server";
+              href = "http://192.168.1.75:9090";
+              description = "mini1 System";
+            };
+          }
+        ];
+      }
+      {
+        Tools = [
+          {
+            Homepage = {
+              icon = "homepage";
+              href = "https://home.adal-matrix.ts.net";
+              description = "This Dashboard";
+            };
+          }
+          {
+            "Uptime Kuma" = {
+              icon = "uptimekuma";
+              href = "https://status.adal-matrix.ts.net";
+              description = "Uptime Monitor";
+            };
+          }
+          {
+            "Cockpit mini2" = {
+              icon = "server";
+              href = "http://192.168.1.76:9090";
+              description = "mini2 System";
+            };
+          }
+          {
+            ARM = {
+              icon = "disc";
+              href = "https://arm.adal-matrix.ts.net";
+              description = "DVD Auto Rip";
+            };
+          }
+        ];
+      }
+    ];
   };
 
   services.cockpit = {
@@ -172,11 +412,22 @@
   };
 
   networking.firewall.enable = true;
-  # tailscale0 is trusted — all services reachable via Tailscale without opening LAN ports.
   networking.firewall.allowedTCPPorts = [
     22    # ssh
+    80 443
+    3000 # homepage
+    8096 8920 # jellyfin
+    2283 # immich
+    4533 # navidrome
+    8080 # ARM (Automatic Ripping Machine)
+    9090 # cockpit
+    6767 # bazarr
+    8181 # tautulli
+    6500 # rdt-client (TorBox qBittorrent bridge for *arr)
+    6246 # maintainerr
+    9696 8989 7878 5055 9091 # prowlarr/sonarr/radarr/seerr/transmission
   ];
-  networking.firewall.allowedUDPPorts = [ ];
+
   # ── Ensures /downloads/lidarr etc exist for rdt-client -> Lidarr Remote Path Mappings
   # Lidarr health check is "download client places downloads in /downloads/lidarr but this directory
   # does not appear to exist inside the container" when host dir is missing. tmpfiles creates it

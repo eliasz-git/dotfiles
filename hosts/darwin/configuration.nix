@@ -19,6 +19,17 @@
   nix.enable = false;
   nix.extraOptions = ''
     extra-platforms = x86_64-darwin aarch64-darwin
+    # cache.nixos.org returns SSL error 35 under default connection limits on
+    # macOS rebuilds. http-connections = 10 raises the ceiling so large
+    # binary-cache fetches complete instead of failing mid-download. Mirrors
+    # modules/system/nix-settings.nix on the NixOS hosts.
+    http-connections = 10
+    # Hard-link identical store paths instead of duplicating them, keeping the
+    # /nix/store smaller on repeated rebuilds and channel rollbacks.
+    auto-optimise-store = true
+    # Cache flake input tarballs for 30 days so `nix flake update` doesn't
+    # re-download (and re-rate-limit against) GitHub on every rebuild.
+    tarball-ttl = "30d"
   '';
 
   environment.systemPackages = with pkgs; let extraPrinting = if stdenv.hostPlatform.isLinux then [ gutenprint ] else []; in [
@@ -41,12 +52,13 @@
       { name = "anomalyco/tap"; trusted = true; }
       { name = "steipete/tap"; trusted = true; }
       { name = "nikitabobko/tap"; trusted = true; }
+      { name = "driceroland/tap"; trusted = true; }
     ];
     brews = [
       # macOS-specific tools from custom taps (no nixpkgs equivalent)
       "borders" "cups" "opencode" "sketchybar"
       "pcre2" # sketchybar dependency
-      "deno" "himalaya" "openjdk@21" "pnpm" "libomp"
+      "deno" "gurk" "himalaya" "openjdk@21" "pnpm" "libomp"
       "imsg" "remindctl"
       "mole"
       "nowplaying-cli" "kew" "nicotine-plus"
@@ -68,7 +80,7 @@
       # (syncthing not re-added — nix-managed via launchd agent, modules/darwin/syncthing.nix)
     ];
     casks = [
-      "cloudflare-warp" "libreoffice" "lulu" "signal" "keepassxc"
+      "cloudflare-warp" "libreoffice" "lulu" "signal" "keepassxc" "bitwarden"
       "joplin" "pearcleaner" "raycast" "steam" "thunderbird" "yubico-authenticator"
       "vscodium" "iina" "karabiner-elements" "sf-symbols" "claude" "prismlauncher"
       "knockknock" "oversight" "tuta-mail" "boring-notch"
@@ -92,6 +104,9 @@
       "localsend" "android-platform-tools"
       # Declared 2026-10-26 — installed but undeclared, would be removed by zap cleanup
       "aerial"
+      # Re-added 2026-11-20 — zapped by `cleanup = "zap"` because undeclared; declared
+      # so they survive future rebuilds.
+      "hex" "search"
     ];
   };
 

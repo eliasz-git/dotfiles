@@ -21,10 +21,7 @@ Internet
 | `infra` | `hosts/mini/1/stacks/infra/compose.yaml` | 3000 adguard setup, 53 dns, 9090 cockpit | NixOS owns AdGuard/Unbound; do not start the Docker AdGuard service at the same time. |
 | optional | `caddy` | 80/443 | Only if you want `https://mini1.your-tailnet.ts.net` via Tailscale certs. |
 | optional | `uptime-kuma` | 3001 | Uptime monitor for both minis + Deco. |
-| optional | `vaultwarden` | 80 | Bitwarden-compatible password manager for family. NixOS-managed oci-container. |
-| optional | `filebrowser` | 8080 | Web file manager + share links for /mnt/storage. NixOS-managed oci-container. |
-| optional | `radicale` | 5232 | CalDAV/CardDAV server for shared family calendar + contacts. NixOS-managed oci-container. |
-| optional | `samba family share` | 445/139 | Each family member gets `/mnt/storage/family/<username>/` — they only see their own files. Access via `smb://mini1.tailnet.ts.net` (Tailscale) or on local Wi-Fi. |
+| `family` | `hosts/mini/1/stacks/family/compose.yaml` | 6566 netalertx, 6767 beszel, 8081 karakeep, 8000 wger, 8083 calibre-web | beszel, karakeep (+ meilisearch + chrome), calibre-web, wger, netalertx. Secrets: `/var/lib/secrets/stacks/family.env` (root 0600, not in git). |
 
 Deploy (only for services not already owned by NixOS):
 ```bash
@@ -38,9 +35,10 @@ If you use Nix-native AdGuard (`services.adguardhome.enable = true`), don't run 
 
 ## mini2 — media (Vega 11 VAAPI)
 
-| stack | compose | ports | notes |
+| stack | compose | ports | via gluetun? |
 |-------|---------|-------|--------------|
-| `media` | `hosts/mini/2/stacks/media/compose.yaml` | 8096 jellyfin, 2283 immich, 4533 navidrome, 9696 prowlarr, 8989 sonarr, 7878 radarr, 5055 jellyseerr, 6500 rdt-client | downloads via TorBox → rdt-client → \*arr |
+| `media` | `hosts/mini/2/stacks/media/compose.yaml` | 8096 jellyfin, 2283 immich, 4533 navidrome, 9696 prowlarr, 8989 sonarr, 7878 radarr, 5055 seerr, 9091 transmission | transmission (+ optionally prowlarr/sonarr/radarr) behind gluetun |
+| `homepage` | **Nix-native** — `services.homepage-dashboard` in `configuration.nix` | 3000 | config generated from Nix at build; widget keys via `/var/lib/secrets/stacks/media.env`; container removed from compose 2026-11-15. See [`MIGRATION.md`](./MIGRATION.md) for the Docker → native plan. |
 | `jellyfin` | same file, `jellyfin` service | 8096/8920 | no — direct LAN+Tailscale, VAAPI `/dev/dri/renderD128` |
 
 Both paths are valid:
@@ -71,11 +69,19 @@ docker exec jellyfin vainfo  # inside container
 
 Format once on mini1 only if needed: `sudo mkfs.ext4 -L STORAGE /dev/sdX` (check `lsblk`). Do not format mini2 for this storage; its `/mnt/storage` is an NFS4 mount from `192.168.1.75`.
 
-### Downloads — TorBox + rdt-client
+### Gluetun + Mullvad
 
-Downloads go through TorBox, bridged to the \*arr stack via `rdt-client` (port 6500). No gluetun/Mullvad needed.
+Template expects `hosts/mini/2/stacks/media/.env` (gitignored):
 
-`rdt-client` mounts `/mnt/storage/downloads:/downloads` so Sonarr/Radarr/Lidarr see completed downloads directly.
+```env
+VPN_SERVICE_PROVIDER=mullvad
+VPN_TYPE=wireguard
+WIREGUARD_PRIVATE_KEY=your_mullvad_private_key
+WIREGUARD_ADDRESSES=10.x.y.z/32
+SERVER_CITIES=Stockholm
+```
+
+Get the key from Mullvad → WireGuard configuration → generate key. `SERVER_CITIES` can be any Mullvad city.
 
 ### Quick start
 
@@ -114,7 +120,7 @@ See `SECRETS.md` for sops-nix (optional). The active media secret is `/var/lib/s
 ```bash
 dps                        # docker ps (alias in home.nix)
 dcl                        # docker compose logs -f
-docker compose -f /etc/stacks/media/compose.yaml logs -f rdt-client
+docker compose -f /etc/stacks/media/compose.yaml logs -f gluetun
 docker exec -it jellyfin bash
 vainfo; ls -l /dev/dri/
 ```

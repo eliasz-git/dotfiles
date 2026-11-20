@@ -39,11 +39,14 @@
     # Zen comes from the zen-browser flake input (not in nixpkgs); binary is `zen-beta`.
     zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.default
     firefox
+    epiphany
+    thunderbird
+    tor-browser
     vscodium signal-desktop
     bitwarden-desktop joplin-desktop libreoffice
     mpd rmpc mpdscribble mpc slskd
     steam calibre gramps rustdesk tailscale docker
-    yubioath-flutter prismlauncher
+    prismlauncher
     nextcloud-client
     jetbrains-toolbox
     davmail
@@ -169,6 +172,9 @@
         { matches = [ { app-id = "^ghostty$"; } ]; opacity = 0.85; }
         { matches = [ { app-id = "^VSCodium$"; } ]; opacity = 0.88; }
         { matches = [ { app-id = "^zen-beta$"; } ]; opacity = 0.92; }
+        { matches = [ { app-id = "^epiphany$"; } ]; opacity = 0.92; }
+        { matches = [ { app-id = "^thunderbird$"; } ]; opacity = 0.88; }
+        { matches = [ { app-id = "^tor-browser$"; } ]; opacity = 0.92; }
         { matches = [ { app-id = "^thunar$"; } ]; opacity = 0.85; }
         { matches = [ { app-id = "^obsidian$"; } ]; opacity = 0.88; }
       ];

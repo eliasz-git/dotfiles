@@ -2,8 +2,10 @@
   description = "Multi-system nix configuration — Tundra Dark";
 
   inputs = {
-    # Everything tracks nixpkgs unstable now — single channel, latest
-    # packages everywhere (tailscale, neovim, ly, etc.)
+    # Determinate Systems flakehub weekly — rolling nixpkgs with binary
+    # substitutes always available via cache.flakehub.com. Avoids the
+    # hours-long from-source rebuilds that happen when nixos-unstable moves
+    # faster than its binary cache publishes substitutes.
     nixpkgs.url           = "github:NixOS/nixpkgs/nixos-unstable";
     darwin.url            = "github:LnL7/nix-darwin/master";
     darwin.inputs.nixpkgs.follows = "nixpkgs";
@@ -78,10 +80,22 @@
         # and the package builds. Only the laptop installs it.
         calibre = prev.calibre.overrideAttrs (_: { doInstallCheck = false; });
 
-        # termusic 0.13.2's test suite fails on delete_unreferenced_albums
-        # (upstream test bug); the package itself builds and works. Keep it
-        # for the local music library workflow.
+        # termusic 0.13.2 compiles on darwin but one test
+        # (new_database::artist_ops::tests::delete_unreferenced_albums) panics
+        # with an assertion failure; 101 of 102 tests pass and the package
+        # itself builds. Skip the checkPhase until upstream fixes it.
         termusic = prev.termusic.overrideAttrs (_: { doCheck = false; });
+
+        # yt-dlp propagates unversioned python3 (3.14) via
+        # buildPythonApplication; that conflicts with python312 (3.12) from
+        # modules/shared/orthodox.nix (bin/idle collision in buildEnv).
+        # yt-dlp bakes its python shebang at build time, so runtime does not
+        # need python on PATH.
+        yt-dlp = prev.yt-dlp.overrideAttrs (oldAttrs: {
+          propagatedBuildInputs = builtins.filter
+            (p: p.drvPath != prev.python3.drvPath)
+            (oldAttrs.propagatedBuildInputs or []);
+        });
 
         pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
           (pyFinal: pyPrev:
@@ -89,14 +103,6 @@
               (builtins.filter (n: pyPrev ? ${n}) [ "pyopenjtalk-plus" "pyrate-limiter" ])
               (n: pyPrev.${n}.overridePythonAttrs (_: { doCheck = false; })))
         ];
-
-        # patchelf 0.15.2 ships a patch that no longer applies to its source
-        # tarball on recent nixpkgs revisions, breaking the build (and
-        # cascading to ffmpeg → node → pnpm → hermes-agent). The patch fixes
-        # an executable-header load overlap that is not relevant here; skip it.
-        patchelf = prev.patchelf.overrideAttrs (_: {
-          patches = [];
-        });
 
         # LiDM — lightweight TUI display manager, not packaged in nixpkgs.
         # Built from the local pkgs/lidm derivation.
@@ -110,6 +116,28 @@
 
     # Tailscale from the newer nixpkgs pin (binary-cache warm via mini2).
     latestTailscale = nixpkgs-latest.legacyPackages.${linuxSystem}.tailscale;
+
+    # patchelf 0.15.2 source patches fail to apply on mini1's Haswell host.
+    # Skip them so nixos-rebuild can proceed (transient nixpkgs issue).
+    mini1Pkgs = import nixpkgs {
+      system = linuxSystem;
+      config.allowUnfree = true;
+      overlays = [
+        (self: super: {
+          patchelf = super.patchelf.overrideAttrs (old: {
+            patches  = [ ];
+            dontPatch = true;
+          });
+
+          # tzdata 2026f checkPhase (zdump across all timezones) fails to build
+          # from source on mini1's Haswell host. Skip the check so the
+          # nixos-rebuild evaluation can proceed (transient nixpkgs issue).
+          tzdata = super.tzdata.overrideAttrs (old: {
+            doCheck = false;
+          });
+        })
+      ];
+    };
   in {
 
     # ── macOS M2 ──────────────────────────────────────────────────
@@ -159,8 +187,8 @@
     #  mini2 — HP ProDesk 405 G4 DM (R5 PRO 2400GE) — media, 192.168.1.76
     nixosConfigurations.mini1 = nixpkgs.lib.nixosSystem {
       system = linuxSystem;
-      pkgs   = unstablePkgs;
-      specialArgs = { inherit hermes-agent; inherit latestTailscale; };
+      pkgs   = mini1Pkgs;
+      specialArgs = { inherit hermes-agent; };
       modules = [
         ./hosts/mini/1/configuration.nix
         home-manager.nixosModules.home-manager

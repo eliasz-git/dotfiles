@@ -1,4 +1,4 @@
-{ config, pkgs, lib, hermes-agent, latestTailscale, ... }:
+{ config, pkgs, lib, hermes-agent, ... }:
 {
   imports = [
     ./hardware-configuration.nix
@@ -41,53 +41,44 @@
   # nmcli device wifi connect "SSID" password "PASS"  or  nmtui
 
   # Tailscale — replaces WireGuard for remote access. `sudo tailscale up`.
-  # Package from the nixpkgs-latest pin: svc: advertising + newer fixes.
-  services.tailscale.package = latestTailscale;
-  services.tailscale.enable = true;
+  # mini1 is an exit node: advertise itself and enable IP forwarding so it can
+  # route tailnet traffic to the internet. Must be approved as an exit node in
+  # the Tailscale admin console (login.tailscale.com/admin) before it functions.
+  services.tailscale = {
+    enable = true;
+    useRoutingFeatures = "server";
+    extraSetFlags = [ "--advertise-exit-node" ];
+  };
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
-  # tailscale0 trusted — no additional UDP ports needed for Tailscale
+  networking.firewall.allowedUDPPorts = [ 41641 111 2049 20048 ]; # tailscale + NFS
 
-  # ── SSH — password + key (both minis have key) ─────────────────
+  # ── SSH — password + key (keys live in mutable ~/.ssh/authorized_keys) ──
   services.openssh = {
     enable = true;
     settings = {
-      PasswordAuthentication = false;
+      PasswordAuthentication = true;
       PermitRootLogin = "no";
       KbdInteractiveAuthentication = false;
     };
   };
-  users.users.elias.openssh.authorizedKeys.keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFa0mPA2Wbc4JsyzHxjgBrQubUYAq0qXa/ZCyl4TNMj3 tundra-node@github"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMED82J1oGn89rjCauf92ofMFXsB1pyuslOSKt5idwFG"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHdoGunH5QZZS8yIPO66gX2hY61DemkVeFv/HNURT4N personal-desktop@homelab"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC+EyQOB1qk+g4bT+ZWkaEuAOq/+jow9KhswyuMksJwh codeberg"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB2jE//Z6zdFEX0ZKlqvT/tSOY33RNvRmiF2I7PAgVRh github"
-  ];
 
   # ── User ────────────────────────────────────────────────────────
-  # ── Family group & users ──
-  # Each family member gets a system user for Samba auth with no login shell
-  # (file access only — they cannot SSH into mini1).
-  # Create their Samba password with: sudo smbpasswd -a <username>
-  # Create their directory: sudo install -d -o <username> -g family -m 0770 /mnt/storage/family/<username>
-  users.groups.family = { };
   users.users.elias = {
     isNormalUser = true;
     description = "elias";
-    extraGroups = [ "wheel" "networkmanager" "docker" "family" ];
+    extraGroups = [ "wheel" "networkmanager" "docker" ];
     shell = pkgs.zsh;
     # set via `passwd elias` on first boot, or use sops-nix / hashedPassword
   };
-  # Example family members — uncomment and edit for each person.
-  # Replace <firstname> with their actual name. Do not commit real names.
-  # users.users.<firstname> = {
-  #   isNormalUser = true;
-  #   description = "Family member";
-  #   group = "family";
-  #   extraGroups = [ "family" ];
-  #   home = "/mnt/storage/family/<firstname>";
-  #   shell = "${pkgs.nologin}/bin/nologin";
-  # };
+  # Samba-only account for per-user Drives access. Set its SMB password with
+  # `sudo smbpasswd -a erin` after the next rebuild.
+  users.users.erin = {
+    isSystemUser = true;
+    group = "users";
+    home = "/var/empty";
+    createHome = false;
+    shell = "${pkgs.shadow}/bin/nologin";
+  };
   programs.zsh.enable = true;
   security.sudo.wheelNeedsPassword = true;
 
@@ -115,27 +106,23 @@
       "server string" = "mini1 NAS";
       security = "user";
     };
-    # Family share — each member sees ONLY their own directory.
-    # %S expands to the authenticated username, so alice maps to
-    # /mnt/storage/family/alice/, bob to /mnt/storage/family/bob/, etc.
-    # No one can traverse into another family member's folder.
-    settings."family" = {
-      path = "/mnt/storage/family/%S";
-      browseable = "no";
-      "read only" = "no";
-      "guest ok" = "no";
-      "valid users" = "@family";
-      "force group" = "family";
-      "create mask" = "0660";
-      "directory mask" = "0770";
-    };
-    # elias's personal storage — full access to everything
     settings.storage = {
       path = "/mnt/storage";
       browseable = "yes";
       "read only" = "no";
       "guest ok" = "no";
       "valid users" = "elias";
+    };
+    # Beginner-friendly mapped drive root: \\mini1\Drives
+    settings.Drives = {
+      # Each authenticated SMB user lands in their own Drive directory.
+      path = "/mnt/storage/Drives/%U";
+      browseable = "yes";
+      "read only" = "no";
+      "guest ok" = "no";
+      "valid users" = "%U";
+      "create mask" = "0664";
+      "directory mask" = "0775";
     };
   };
 
@@ -239,6 +226,26 @@
     requiredMounts = [ "/mnt/storage" ];
   };
 
+  # Family stack — tracked since 2026-11-15. Image fixes vs the previously
+  # manual deploy: zenika/alpine-chrome (Docker Hub; gcr.io/zenika-hub now
+  # requires GCP billing) and ghcr.io/linuxserver/calibre-web (lscr.io
+  # deprecated). Secrets in /var/lib/secrets/stacks/family.env (root 0600,
+  # never in git).
+  services.homelabCompose.stacks.family = {
+    enable = true;
+    composeFile = ./stacks/family/compose.yaml;
+    requiredMounts = [ "/mnt/storage" ];
+    environmentFile = "/var/lib/secrets/stacks/family.env";
+  };
+
+  # Headscale — self-hosted Tailscale control server (mini1, infra)
+  # Docker Compose stack; config + SQLite DB under /etc/stacks/headscale/data.
+  # Exposed to the tailnet via tailscale serve (svc:headscale -> :8080).
+  services.homelabCompose.stacks.headscale = {
+    enable = true;
+    composeFile = ./stacks/headscale/compose.yaml;
+  };
+
   # Enable only after the desktop has a restricted SSH destination and this
   # root-only password file exists: /var/lib/homelab-backup/restic-password.
   services.homelabBackup.enable = false;
@@ -272,22 +279,26 @@
   };
 
   # ── Firewall ────────────────────────────────────────────────────
-  # tailscale0 is trusted — all services + SMB reachable via Tailscale without opening LAN ports.
-  # LAN-facing ports kept: SSH + NFS (mini2 mounts storage) + SMB (family file shares on local Wi-Fi).
   networking.firewall.enable = true;
   networking.firewall.allowedTCPPorts = [
     22   # ssh
-    111  # rpcbind (NFS for mini2)
+    80 443 # caddy
+    3000 # adguard setup
+    9090 # cockpit
+    8010 # paperless
+    3001 # uptime kuma
+    8123 # home assistant docker (host mode)
+    8081 # metube
+    8088 # nextcloud / cloud
+    111  # rpcbind (NFS)
     2049 # nfs
     20048 # mountd (NFS)
-    445  # SMB (Samba family shares)
-    139  # SMB (NetBIOS session)
   ];
-  networking.firewall.allowedUDPPorts = [ 111 2049 20048 137 138 ]; # NFS + NetBIOS name service
+
   # ── Nix ─────────────────────────────────────────────────────────
   # nixpkgs.config.allowUnfree moved to flake.nix linuxPkgs (import nixpkgs { config.allowUnfree = true; })
   # nixpkgs.config.allowUnfree = true;
-
+  # Binary cache (flakehub) and store settings come from modules/system/nix-settings.nix.
 
   # ── Syncthing — vault sync (replaces iCloud on Linux) ──────────
   services.syncthing = {
@@ -309,6 +320,10 @@
   # syncthing config, and homepage data daily to /mnt/storage/backups.
   systemd.tmpfiles.rules = [
     "d /mnt/storage/backups 0755 elias users -"
+    "d /mnt/storage/Drives 0775 elias users -"
+    "L+ /mnt/storage/Drives/elias - - - - Elias' Drive"
+    "L+ /mnt/storage/Drives/erin - - - - Erin's Drive"
+    "d /mnt/storage/Drives/Erin' Drive 0770 erin users -"
     "d /mnt/storage/uptime-kuma 0755 elias users -"
     "d /mnt/storage/paperless 0755 elias users -"
     "d /mnt/storage/paperless/data 0755 elias users -"
@@ -317,11 +332,6 @@
     "d /mnt/storage/paperless/export 0755 elias users -"
     "d /mnt/storage/paperless/pgdata 0755 elias users -"
     "d /mnt/storage/paperless/pgdata-redis 0755 elias users -"
-    # Family share directories — one per family member, owned by them
-    # Replace <firstname> for each additional family member:
-    "d /mnt/storage/family 0775 root family -"
-    "d /mnt/storage/family/elias 0770 elias family -"
-    # "d /mnt/storage/family/<firstname> 0770 <firstname> family -"
   ];
   systemd.services.homelab-backup = {
     description = "homelab config backup to /mnt/storage/backups";
@@ -344,45 +354,8 @@
     volumes = [ "/mnt/storage/uptime-kuma:/app/data" ];
     extraOptions = [ "--pull=always" ];
   };
-
-  # ── Vaultwarden — Bitwarden-compatible password manager for family ──
-  # Create admin account via web UI, then set SIGNUPS_ALLOWED=false and invite users.
-  virtualisation.oci-containers.containers.vaultwarden = {
-    image = "vaultwarden/server:latest";
-    ports = [ "80:80" ];
-    volumes = [ "/mnt/storage/appdata/vaultwarden:/data" ];
-    environment = {
-      SIGNUPS_ALLOWED = "false";
-      INVITATIONS_ALLOWED = "true";
-    };
-    extraOptions = [ "--pull=always" ];
-  };
-
-  # ── FileBrowser — web file manager + share links for /mnt/storage ──
-  virtualisation.oci-containers.containers.filebrowser = {
-    image = "filebrowser/filebrowser:latest";
-    ports = [ "8080:80" ];
-    volumes = [
-      "/mnt/storage:/srv"
-      "/mnt/storage/appdata/filebrowser:/database"
-    ];
-    extraOptions = [ "--pull=always" ];
-  };
-
-  # ── Radicale — CalDAV/CardDAV for shared family calendar + contacts ──
-  virtualisation.oci-containers.containers.radicale = {
-    image = "tomsquest/docker-radicale:latest"; # radicale/radicale does not exist on Docker Hub
-    ports = [ "5232:5232" ];
-    volumes = [ "/mnt/storage/appdata/radicale:/data" ];
-    extraOptions = [ "--pull=always" ];
-  };
-
   # Tailscale serve svc:status -> Uptime Kuma 3001 (see modules/nixos/tailscale-serve.nix)
   services.tailscaleServe.services.status = { port = 3001; description = "Uptime Kuma"; };
-  services.tailscaleServe.services.ha = { port = 8123; description = "Home Assistant (svc:ha — defined in admin console)"; };
-  services.tailscaleServe.services.vaultwarden = { port = 80; description = "Vaultwarden"; };
-  services.tailscaleServe.services.files = { port = 8080; description = "FileBrowser"; };
-  services.tailscaleServe.services.radicale = { port = 5232; description = "Radicale CalDAV/CardDAV"; };
 
 
   # ── Paperless-NGX — document archive (mini1, english ocr) ───────
@@ -394,18 +367,11 @@
   systemd.services.docker-network-paperless = {
     description = "Create docker network paperless";
     after = [ "docker.service" ];
-    requires = [ "docker.service" ];
     wantedBy = [ "multi-user.target" ];
-    # During a switch docker.service is restarted: the network create then runs
-    # too early and fails ("network paperless not found" when the paperless
-    # containers start). Retry until docker is actually up.
-    restartTriggers = [ "docker.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      Restart = "on-failure";
-      RestartSec = 5;
-      ExecStart = "${pkgs.bash}/bin/bash -c 'for i in 1 2 3 4 5 6 7 8 9 10; do ${pkgs.docker}/bin/docker network create paperless && exit 0; sleep 3; done; exit 1'";
+      ExecStart = "${pkgs.bash}/bin/bash -c '${pkgs.docker}/bin/docker network create paperless || true'";
       ExecStop = "${pkgs.bash}/bin/bash -c '${pkgs.docker}/bin/docker network rm paperless || true'";
     };
   };
@@ -500,6 +466,21 @@
 
   # Tailscale serve svc:paperless -> Paperless 8010 (see modules/nixos/tailscale-serve.nix)
   services.tailscaleServe.services.paperless = { port = 8010; description = "Paperless-NGX"; };
+
+  # Family stack (mini1, infra) — containers run via homelab-compose-family. These
+  # tailscale serve entries make them reachable (and show "online") in the tailnet
+  # services dashboard. Ports are the host ports the containers listen on.
+  services.tailscaleServe.services.adguard = { port = 3000; description = "AdGuard Home"; };
+  services.tailscaleServe.services.beszel = { port = 6767; description = "Beszel monitoring"; };
+  services.tailscaleServe.services."calibre-web" = { port = 8083; description = "Calibre-Web"; };
+  services.tailscaleServe.services.ha = { port = 8123; description = "Home Assistant"; };
+  services.tailscaleServe.services.mini1 = { port = 8123; description = "mini1 host (Home Assistant)"; };
+  services.tailscaleServe.services.karakeep = { port = 8081; description = "Karakeep bookmarks"; };
+  services.tailscaleServe.services.netalertx = { port = 20211; description = "NetAlertX LAN discovery"; };
+  services.tailscaleServe.services.wger = { port = 8000; description = "wger workout tracker"; };
+  services.tailscaleServe.services.passwords = { port = 8084; description = "Vaultwarden (passwords)"; };
+  services.tailscaleServe.services.headscale = { port = 8080; description = "Headscale control server"; };
+  services.tailscaleServe.services.cloud = { port = 8088; description = "Nextcloud"; };
 
   # ── Hermes Agent — always-on when Mac is closed ────────────────
   # Single profile at /home/elias/.hermes (same as Mac). Copy Mac's

@@ -4,7 +4,7 @@
   home.packages = with pkgs; [
     eza bat fzf zoxide ripgrep fastfetch yq tree yazi btop nano
     curl wget git htop tmux bottom lazydocker
-    gh lazygit delta python3 nodejs_22 go rustup uv
+    gh lazygit delta python312 nodejs_22 go rustup uv
     wakeonlan wireguard-tools nmap tcpdump mtr speedtest-cli
     ffmpeg mediainfo p7zip unzip unrar gzip bzip2 xz zip syncthing
     # ── TUI app ecosystem — r/unixporn replacements ──
@@ -18,10 +18,9 @@
     # Email — Tuta/Himalaya already + TUI
     # himalaya is brew-declared in configuration.nix (like mpd/rmpc), so brew's 2.1.0 isn't shadowed by stale nixpkgs 2.0.0
     neomutt aerc
-    # Chat — Beeper/Discord
+    # Chat — Beeper/Discord (gurk-rs is brew-declared on macOS; the nixpkgs
+    # build fails on darwin on -lsqlcipher, so it stays Linux-only here)
     weechat discordo
-    # gurk-rs dropped: fails to build on current nixpkgs (missing sqlite3
-    # build input for its Rust linkage). Discord + element-desktop cover chat.
     # RSS — NetNewsWire
     newsboat
     # Notes/Markdown — Obsidian
@@ -32,8 +31,10 @@
     helix micro
     # Password — Yubico (KeePassXC is brew-declared cask on macOS; nixpkgs build fails on darwin)
     # yubikey-manager = ykman CLI (YubiKey configuration). yubioath-flutter is the
-    # YubiKey Authenticator GUI. KeePassXC stays in the isLinux list below.
-    yubikey-manager yubioath-flutter
+    # YubiKey Authenticator GUI (Linux-only; macOS gets yubico-authenticator via
+    # the homebrew cask in hosts/darwin/configuration.nix). KeePassXC stays in
+    # the isLinux list below.
+    yubikey-manager
     # Media — IINA/GrayJay/YouTube
     mpv yt-dlp ytfzf
     # System — btop already + extras
@@ -41,6 +42,6 @@
     # Misc TUI
     cmatrix cbonsai pipes
   ] ++ lib.optionals stdenv.hostPlatform.isLinux [
-    veracrypt keepassxc
+    veracrypt keepassxc yubioath-flutter gurk-rs
   ];
 }
