@@ -102,7 +102,7 @@ in {
   users.users.homelab-backup = {
     isNormalUser = true;
     description = "Homelab backup target";
-    shell = "${pkgs.nologin}/bin/nologin";
+    shell = "${pkgs.shadow}/bin/nologin";
     home = "/srv/backups";
     extraGroups = [ ];
     openssh.authorizedKeys.keys = [ ];
