@@ -139,7 +139,6 @@ in {
         Port 22
         StrictHostKeyChecking accept-new
     '';
-    ".ssh/config".mode = "0600";
 
     # Eastern Orthodox
     ".local/bin/orthodox-readings".source = ../../scripts/orthodox/orthodox-readings;
