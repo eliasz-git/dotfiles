@@ -13,7 +13,7 @@
     http-connections = 10;
     # Cache flake input tarballs for 30 days so `nix flake update` doesn't
     # re-download (and re-rate-limit against) GitHub on every rebuild.
-    tarball-ttl = "30d";
+    # tarball-ttl = "30d";
     # Determinate flakehub binary cache — prebuilt substitutes so hosts never
     # compile rustc/nix/openssl from source again. Previously only on mini1;
     # now shared across all NixOS hosts.

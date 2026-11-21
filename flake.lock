@@ -197,11 +197,11 @@
         "scenefx": "scenefx"
       },
       "locked": {
-        "lastModified": 1795218539,
-        "narHash": "sha256-aa+gniIAL0ltkkEenOHNfvbm81pL+thpKS5/oMxUqfs=",
+        "lastModified": 1795220037,
+        "narHash": "sha256-5EXyA8uev7Ak3/1dDwEO0Pjyrwhhnzcj+DSRxq2pB7U=",
         "owner": "mangowm",
         "repo": "mango",
-        "rev": "eb439114e77f7b4e2422412861fff856444fe97c",
+        "rev": "a10f96de508b50070fe894ae06ede9ac33650b9d",
         "type": "github"
       },
       "original": {
@@ -306,11 +306,11 @@
     },
     "nixpkgs-latest": {
       "locked": {
-        "lastModified": 1795218672,
-        "narHash": "sha256-8GZirp5V25GkIDG5L/r9jjkQkBVArgnLQYPX1R2LGF8=",
+        "lastModified": 1795219810,
+        "narHash": "sha256-I17SxpD2WPKvrJOHtPAyUT00aKCEUmF3WJ4dh6b+Rns=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "81575bc457ece9fe0238056f5d64754275478297",
+        "rev": "56f282a6f4f274d1588f90f2c75288589689f922",
         "type": "github"
       },
       "original": {
