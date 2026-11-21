@@ -18,7 +18,7 @@
     # compile rustc/nix/openssl from source again. Previously only on mini1;
     # now shared across all NixOS hosts.
     extra-substituters = [ "https://cache.flakehub.com" ];
-    extra-trusted-substituters = [ "cache.flakehub.com" ];
+    extra-trusted-substituters = [ "https://cache.flakehub.com" ];
     extra-trusted-public-keys = [
       "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
       "cache.flakehub.com-4:Asi8qIv291s0aYLyH6IOnr5Kf6+OF14WVjkE6t3xMio="
