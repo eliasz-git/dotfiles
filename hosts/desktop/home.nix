@@ -569,5 +569,37 @@ in {
     # AI tools (also in ai-tools.nix)
     # opencode, antigravity-cli and copilot-cli ship no .desktop file; they get
     # launcher entries from modules/nixos/launchers.nix.
+
+    # ── Sennheiser MOMENTUM 4 control ──
+    # momentum-anc: GTK4/libadwaita app for ANC/transparency/EQ/battery over
+    # Bluetooth (GAIA v3 RFCOMM channel 15). Builds from source since it is not
+    # yet in nixpkgs. Pair the headset in Bluetooth settings first; the app
+    # connects to the first paired device whose alias starts with "MOMENTUM".
+    (pkgs.stdenv.mkDerivation {
+      pname = "momentum-anc";
+      version = "0.1.0";
+      src = pkgs.fetchFromGitHub {
+        owner = "skurtz97";
+        repo = "momentum-anc";
+        rev = "main";
+        sha256 = "0000000000000000000000000000000000000000000000000000";
+      };
+      nativeBuildInputs = [ pkgs.meson pkgs.ninja pkgs.pkg-config ];
+      buildInputs = [ pkgs.gtk4 pkgs.libadwaita pkgs.bluez-libs ];
+      mesonFlags = [ "-Dtests=false" ];
+      dontUseQtConfigure = true;
+      configurePhase = ''
+        meson setup build --prefix=$out ${concatStringsSep " " mesonFlags}
+      '';
+      buildPhase = ''
+        meson compile -C build
+      '';
+      installPhase = ''
+        meson install -C build
+      '';
+    })
+    # Note: run `nix flake update` then `nix-prefetch-url` to set the real
+    # sha256 after the first build attempt. The head-of-main build is a
+    # placeholder; pin to a specific commit once momentum-anc has releases.
   ];
 }
