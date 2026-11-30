@@ -90,7 +90,7 @@
       "calibre" "gramps" "openwork" "protonvpn"
       # "copilot-cli" not in Homebrew casks - install via npm
       "burn" "crossover" "tailscale-app"
-      "zen" "firefox" "librewolf" "balenaetcher" "tinymediamanager" "godot"
+      "firefox" "librewolf" "balenaetcher" "tinymediamanager" "godot"
       "aerospace" "vorssaint"
       "foobar2000" "xld" "musicbrainz-picard" "soulseek"
       "ghostty" "openlogi"
