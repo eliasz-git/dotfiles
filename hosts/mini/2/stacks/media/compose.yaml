@@ -103,22 +103,6 @@ services:
       - /mnt/storage/movies:/media/movies:ro
       - /mnt/storage/music:/media/music:ro
 
-  navidrome:
-    <<: *common
-    image: deluan/navidrome:latest
-    container_name: navidrome
-    user: "1000:1000" # NFS root_squash: image must not run as root
-    ports: ["4533:4533"]
-    env_file: [/var/lib/secrets/stacks/media.env]
-    environment:
-      - ND_SCANSCHEDULE=1h
-      - ND_LOGLEVEL=info
-      - ND_LASTFM_ENABLED=true
-      # API key/secret via /var/lib/secrets/stacks/media.env (not in git).
-    volumes:
-      - /mnt/storage/appdata/media/navidrome:/data
-      - /mnt/storage/music:/music:ro
-
   immich-postgres:
     image: pgvector/pgvector:pg16
     container_name: immich-postgres
