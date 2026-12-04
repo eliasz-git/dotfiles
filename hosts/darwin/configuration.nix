@@ -1,4 +1,4 @@
-{ pkgs, lib, hermes-agent, ... }:
+{ pkgs, lib, ... }:
 
 {
   imports = [
@@ -35,7 +35,6 @@
   environment.systemPackages = with pkgs; let extraPrinting = if stdenv.hostPlatform.isLinux then [ gutenprint ] else []; in [
     cups
     ghostscript
-    hermes-agent
   ] ++ extraPrinting;
 
   homebrew = {
@@ -94,7 +93,7 @@
       "aerospace" "vorssaint"
       "foobar2000" "xld" "musicbrainz-picard" "soulseek"
       "ghostty" "openlogi"
-      "hermes-desktop" "pear-desktop" "wakatime"
+      "pear-desktop" "wakatime"
       # Fonts
       "font-jetbrains-mono-nerd-font" "font-fira-code-nerd-font" "font-victor-mono-nerd-font"
       # "font-sf-mono-nerd-font" not available in Homebrew

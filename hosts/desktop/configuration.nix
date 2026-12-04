@@ -1,4 +1,4 @@
-{ config, pkgs, lib, hermes-agent, ... }:
+{ config, pkgs, lib, ... }:
 
 # Desktop — Ryzen 5 5600 + AMD Radeon GPU, Mango (Wayland), Steam.
 # Apply on the machine:  sudo nixos-rebuild switch --flake ~/.config/dotfiles#desktop

@@ -91,6 +91,7 @@
     docker-compose
     ffmpeg libva-vdpau-driver libva-utils # for `vainfo` testing
     smartmontools hdparm
+    ghostty-terminfo
     # Remote wake for the desktop: magic packets are not routed over the
     # internet, so the sender has to live on the LAN. Call it off-LAN with
     # `ssh mini2 wake-desktop` (Tailscale's mobile app has a built-in SSH

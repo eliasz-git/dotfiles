@@ -1,4 +1,4 @@
-{ config, pkgs, lib, hermes-agent, ... }:
+{ config, pkgs, lib, ... }:
 {
   imports = [
     ./hardware-configuration.nix
@@ -150,7 +150,7 @@
     git vim nano htop btop curl wget
     docker-compose
     smartmontools hdparm
-    hermes-agent.packages.x86_64-linux.default
+    ghostty-terminfo
     # Remote wake for the desktop: magic packets are not routed over the
     # internet, so the sender has to live on the LAN. Call it off-LAN with
     # `ssh mini1 wake-desktop` (Tailscale's mobile app has a built-in SSH
@@ -331,7 +331,8 @@
     "d /mnt/storage/paperless/consume 0755 elias users -"
     "d /mnt/storage/paperless/export 0755 elias users -"
     "d /mnt/storage/paperless/pgdata 0755 elias users -"
-    "d /mnt/storage/paperless/pgdata-redis 0755 elias users -"
+    # Redis container runs as UID 999; this dir must be writable by it (host has no UID 999).
+    "d /mnt/storage/paperless/pgdata-redis 0777 elias users -"
   ];
   systemd.services.homelab-backup = {
     description = "homelab config backup to /mnt/storage/backups";
@@ -482,11 +483,6 @@
   services.tailscaleServe.services.headscale = { port = 8080; description = "Headscale control server"; };
   services.tailscaleServe.services.cloud = { port = 8088; description = "Nextcloud"; };
 
-  # ── Hermes Agent — always-on when Mac is closed ────────────────
-  # Single profile at /home/elias/.hermes (same as Mac). Copy Mac's
-  # ~/.hermes/config.yaml + ~/.hermes/.env + auth.json after first install, then
-  # `hermes gateway install` for systemd service. Tailscale-only access fine at Beattie.
-  # Install via: `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash` or `nix run github:NousResearch/hermes-agent`
   # ── Power / UPS ─────────────────────────────────────────────────
   # Haswell desktop — no TLP needed like a laptop. Keep powertop autos tune optional.
   powerManagement.powertop.enable = false;

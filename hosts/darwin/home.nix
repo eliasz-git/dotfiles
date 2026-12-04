@@ -104,7 +104,7 @@
       # 1 - Web Browsers
       { if = 'test %{app-bundle-id} = app.zen-browser.zen || test %{app-bundle-id} = org.torproject.torbrowser || test %{app-bundle-id} = com.apple.Safari || test %{app-bundle-id} = com.google.Chrome || test %{app-bundle-id} = org.mozilla.firefox', run = 'move-node-to-workspace 1-web' },
       # 2 - Code / AI
-      { if = 'test %{app-bundle-id} = com.vscodium || test %{app-bundle-id} = ai.opencode.desktop || test %{app-bundle-id} = com.anthropic.claudefordesktop || test %{app-bundle-id} = ai.elementlabs.lmstudio || test %{app-bundle-id} = com.nousresearch.hermes.setup || test %{app-bundle-id} = com.apple.SFSymbols-beta || test %{app-bundle-id} = com.differentai.openwork || test %{app-bundle-id} = com.pi-gui.desktop || test %{app-bundle-id} = com.autodesk.dls.streamer.scriptapp.Autodesk-Fusion', run = 'move-node-to-workspace 2-code' },
+      { if = 'test %{app-bundle-id} = com.vscodium || test %{app-bundle-id} = ai.opencode.desktop || test %{app-bundle-id} = com.anthropic.claudefordesktop || test %{app-bundle-id} = ai.elementlabs.lmstudio || test %{app-bundle-id} = com.apple.SFSymbols-beta || test %{app-bundle-id} = com.differentai.openwork || test %{app-bundle-id} = com.pi-gui.desktop || test %{app-bundle-id} = com.autodesk.dls.streamer.scriptapp.Autodesk-Fusion', run = 'move-node-to-workspace 2-code' },
       # 3 - Terminal / SSH
       { if = 'test %{app-bundle-id} = com.apple.Terminal || test %{app-bundle-id} = com.mitchellh.ghostty || test %{app-bundle-id} = com.googlecode.iterm2', run = 'move-node-to-workspace 3-term' },
       # 4 - Chat / Communication

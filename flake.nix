@@ -12,9 +12,6 @@
     home-manager.url      = "github:nix-community/home-manager/master";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
-    hermes-agent.url = "github:NousResearch/hermes-agent";
-    hermes-agent.inputs.nixpkgs.follows = "nixpkgs";
-    
     # Zen Browser — community flake
     zen-browser = { url = "github:0xc000022070/zen-browser-flake"; };
     zen-browser.inputs.nixpkgs.follows = "nixpkgs";
@@ -49,7 +46,7 @@
     nixpkgs-latest.url = "github:NixOS/nixpkgs/master";
   };
 
-  outputs = { self, nixpkgs, nixpkgs-latest, darwin, home-manager, hermes-agent, zen-browser, niri, mango, mangobar, agenix, ... }:
+  outputs = { self, nixpkgs, nixpkgs-latest, darwin, home-manager, zen-browser, niri, mango, mangobar, agenix, ... }:
   let
     darwinSystem   = "aarch64-darwin";
     linuxSystem    = "x86_64-linux";
@@ -107,6 +104,10 @@
         # LiDM — lightweight TUI display manager, not packaged in nixpkgs.
         # Built from the local pkgs/lidm derivation.
         lidm = final.callPackage ./pkgs/lidm { };
+
+        # Ghostty terminfo — so xterm-ghostty is known on remote hosts and
+        # SSH doesn't warn "can't find terminal definition for xterm-ghostty".
+        ghostty-terminfo = final.callPackage ./pkgs/ghostty-terminfo { };
       })
     ];
 
@@ -144,7 +145,7 @@
     darwinConfigurations.macbook = darwin.lib.darwinSystem {
       system  = darwinSystem;
       pkgs    = darwinPkgs;
-      specialArgs = { inherit hermes-agent; };
+
       modules = [
         ./hosts/darwin/configuration.nix
         home-manager.darwinModules.home-manager
@@ -161,7 +162,7 @@
     nixosConfigurations.laptop = nixpkgs.lib.nixosSystem {
       system  = linuxSystem;
       pkgs    = linuxPkgs;
-      specialArgs = { inherit hermes-agent; };
+
       modules = [
         ./hosts/laptop/configuration.nix
         home-manager.nixosModules.home-manager
@@ -188,7 +189,7 @@
     nixosConfigurations.mini1 = nixpkgs.lib.nixosSystem {
       system = linuxSystem;
       pkgs   = mini1Pkgs;
-      specialArgs = { inherit hermes-agent; };
+
       modules = [
         ./hosts/mini/1/configuration.nix
         home-manager.nixosModules.home-manager
@@ -204,7 +205,7 @@
     nixosConfigurations.mini2 = nixpkgs.lib.nixosSystem {
       system = linuxSystem;
       pkgs   = unstablePkgs;
-      specialArgs = { inherit hermes-agent; };
+
       modules = [
         ./hosts/mini/2/configuration.nix
         home-manager.nixosModules.home-manager
@@ -222,7 +223,7 @@
     nixosConfigurations.desktop = nixpkgs.lib.nixosSystem {
       system = linuxSystem;
       pkgs = linuxPkgs;
-      specialArgs = { inherit hermes-agent; };
+
       modules = [
         ./hosts/desktop/configuration.nix
         # NixOS module for Mango: programs.mango (portals, xwayland, session
