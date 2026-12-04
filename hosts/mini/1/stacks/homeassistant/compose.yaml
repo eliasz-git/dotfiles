@@ -1,4 +1,28 @@
 services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - /mnt/storage/homeassistant/mosquitto:/mosquitto
+    command: mosquitto -c /mosquitto/no-auth.conf
+
+  owntracks-recorder:
+    image: owntracks/recorder:latest
+    container_name: owntracks-recorder
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    volumes:
+      - /mnt/storage/homeassistant/owntracks:/data
+    environment:
+      - TZ=America/New_York
+    depends_on:
+      - mosquitto
+
   homeassistant:
     image: ghcr.io/home-assistant/home-assistant:stable
     container_name: homeassistant

@@ -238,6 +238,16 @@
     environmentFile = "/var/lib/secrets/stacks/family.env";
   };
 
+  # Personal stack — Actual Budget (YNAB-style envelope budgeting) and
+  # OpenHabitTracker Server (habits + Markdown notes, port 5050).
+  # Secrets in /var/lib/secrets/stacks/personal.env (root 0600, never in git).
+  services.homelabCompose.stacks.personal = {
+    enable = true;
+    composeFile = ./stacks/personal/compose.yaml;
+    requiredMounts = [ "/mnt/storage" ];
+    environmentFile = "/var/lib/secrets/stacks/personal.env";
+  };
+
   # Headscale — self-hosted Tailscale control server (mini1, infra)
   # Docker Compose stack; config + SQLite DB under /etc/stacks/headscale/data.
   # Exposed to the tailnet via tailscale serve (svc:headscale -> :8080).

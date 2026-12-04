@@ -2,6 +2,16 @@
 # Deploy: sudo docker compose -f /etc/stacks/infra/compose.yaml up -d
 # This is optional if you use Nix-native services (services.adguardhome / services.caddy).
 # Pick ONE path for DNS: either this AdGuard container or NixOS services.adguardhome.
+# Matrix + mautrix bridges: Synapse homeserver + PostgreSQL + bridges.
+# Bridges need registration tokens generated after first Synapse start.
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   adguardhome:
     image: adguard/adguardhome:latest
@@ -13,6 +23,42 @@ services:
       - ./data/adguard/work:/opt/adguardhome/work
       - ./data/adguard/conf:/opt/adguardhome/conf
     # visit http://mini1:3000 for setup, then DNS on 192.168.1.75:53
+
+  matrix-postgres:
+    <<: *common
+    image: postgres:16-alpine
+    container_name: matrix-postgres
+    volumes:
+      - ./data/matrix-postgres:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=synapse
+      - POSTGRES_PASSWORD=${MATRIX_DB_PASSWORD:?MATRIX_DB_PASSWORD is required}
+      - POSTGRES_DB=synapse
+
+  synapse:
+    <<: *common
+    image: matrixdotorg/synapse:latest
+    container_name: synapse
+    ports:
+      - "8008:8008"
+    volumes:
+      - ./data/synapse:/data
+    environment:
+      - SYNAPSE_SERVER_NAME=mini1.adal-matrix.ts.net
+      - SYNAPSE_REPORT_STATS=false
+    depends_on:
+      - matrix-postgres
+
+  mautrix-whatsapp:
+    <<: *common
+    image: mauktorium/mautrix-whatsapp:latest
+    container_name: mautrix-whatsapp
+    volumes:
+      - ./data/mautrix-whatsapp:/data
+    environment:
+      - TZ=America/New_York
+    depends_on:
+      - synapse
 
   # uncomment if you want kuma on infra (light, useful):
   # uptime-kuma:

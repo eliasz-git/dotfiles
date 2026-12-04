@@ -1,0 +1,31 @@
+# mini1 — personal stack (headless, infra)
+# Deploy: sudo docker compose -f /etc/stacks/personal/compose.yaml up -d
+# Secrets: /var/lib/secrets/stacks/personal.env (root 0600, never in git)
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  actual-budget:
+    <<: *common
+    image: ghcr.io/actualbudget/actual:latest
+    container_name: actual-budget
+    ports: ["5006:5006"]
+    volumes:
+      - /mnt/storage/personal-apps/actual:/data
+    environment:
+      - TZ=America/New_York
+
+  openhabittracker:
+    <<: *common
+    image: openhabittracker/server:latest
+    container_name: openhabittracker
+    ports: ["5050:5050"]
+    volumes:
+      - /mnt/storage/personal-apps/openhabittracker:/data
+    environment:
+      - TZ=America/New_York

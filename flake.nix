@@ -136,6 +136,9 @@
           tzdata = super.tzdata.overrideAttrs (old: {
             doCheck = false;
           });
+
+          # Ghostty terminfo — so xterm-ghostty is known on mini1
+          ghostty-terminfo = self.callPackage ./pkgs/ghostty-terminfo { };
         })
       ];
     };
