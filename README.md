@@ -64,6 +64,16 @@ Key module directories:
 - **`modules/nixos/`** — NixOS-only consumers & services: Mango, mangobar, fuzzel, hyprland, gaming, backup, compose stacks, etc.
 - **`modules/darwin/`** — macOS-specific consumers: sketchybar, hammerspoon, karabiner, syncthing, music, terminal, themes.
 
+## Cross-System Congruency
+
+Dotfiles must keep the identical file structure across every system that consumes them. Any path present on one system must exist at the same relative path on all other systems:
+
+- Shared Home Manager modules live at the same `modules/shared/` path everywhere.
+- Host-specific config stays under `hosts/<host>/` using the same layout conventions per platform.
+- Scripts, themes, wallpapers, docs, and `pkgs/` live at the same root-level paths on every checkout.
+
+Do not relocate, rename, or reorganize files per machine. If a file is added or moved, apply the same change to all systems so builds stay deterministic and paths stay congruent across the fleet.
+
 ---
 
 ## Core Tooling & FOSS Stack
@@ -131,14 +141,30 @@ Locally, run the full validation suite before opening a change:
 ### First setup
 
 1. **Install Git and Nix** with flakes enabled.
-2. **Clone this repository:**
+2. **Clone this repository to the same path on every system:**
 
    ```sh
-   git clone git@codeberg.org:eliasz/dotfiles.git ~/.config/dotfiles
-   cd ~/.config/dotfiles
+   git clone git@codeberg.org:eliasz/dotfiles.git ~/Developer/dotfiles
+   cd ~/Developer/dotfiles
    ```
 
-3. **Generate the hardware file** on the target NixOS machine when required:
+   The checkout path must be identical on all hosts (`macbook`, `laptop`, `desktop`, `mini1`, `mini2`) so flake references, relative paths, and the `tundra` config dir resolve the same everywhere.
+
+   The `tundra` CLI resolves its config dir as `~/.config/dotfiles`, so on every host create a symlink to the canonical checkout (not a second clone):
+
+   ```sh
+   ln -s ~/Developer/dotfiles ~/.config/dotfiles
+   ```
+
+3. **On Linux/NixOS hosts, symlink to `/etc/nix`:**
+
+   ```sh
+   sudo ln -s ~/Developer/dotfiles /etc/nix
+   ```
+
+   This makes the flake available to `nixos-rebuild` and other system tooling that reads from `/etc/nix` while keeping the canonical copy at `~/Developer/dotfiles`.
+
+4. **Generate the hardware file** on the target NixOS machine when required:
 
    ```sh
    nixos-generate-config --show-hardware-config > hosts/<host>/hardware-configuration.nix
