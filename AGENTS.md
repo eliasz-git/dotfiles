@@ -121,7 +121,16 @@ Equivalent raw commands:
 Never switch or activate from the agent. Tell Elias the exact command to run
 and what it will change.
 
-## Git hygiene
+## Remotes & push policy
+
+- `origin` = `git@codeberg.org:eliasz/dotfiles.git` — primary, read/write.
+- `mirror` = `https://github.com/eliasz-git/dotfiles.git` — GitHub mirror, read-only for the agent.
+
+**Push only to `origin` (Codeberg).** Never push to `mirror` from the agent. The GitHub mirror is updated separately outside this agent's scope.
+
+```sh
+git push origin main   # only remote the agent may push to
+```
 
 - Branch tracks `origin/main`. Commit identity:
   `eliasz-git / 117379918+eliasz-git@users.noreply.github.com`.
